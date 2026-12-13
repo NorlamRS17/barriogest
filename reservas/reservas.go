@@ -26,7 +26,7 @@ const (
 
 // ConsultorMora es lo único que reservas necesita saber de finanzas.
 // Al pedir una interfaz y no un *finanzas.Libro, este paquete no importa finanzas:
-// cualquier tipo con el método EstaEnMora sirve (en main.go se pasa el Libro).
+// cualquier tipo con el método EstaEnMora sirve (servidor.New y demo.go pasan el Libro).
 type ConsultorMora interface {
 	EstaEnMora(codigoUnidad string) bool
 }

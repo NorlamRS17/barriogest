@@ -82,7 +82,7 @@ func (v *Visita) Salir(hora string) error {
 }
 
 // Notificar arma el aviso para el residente según el estado de la visita.
-// Con este método, Visita cumple la interfaz Notificable de main.go.
+// Con este método, Visita cumple la interfaz Notificable de demo.go.
 func (v Visita) Notificar() string {
 	switch v.estado {
 	case EstadoEnConjunto:

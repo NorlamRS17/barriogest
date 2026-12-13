@@ -1,0 +1,209 @@
+{
+  "info": {
+    "name": "BarrioGest - Servicios web",
+    "description": "Recorrido de los 12 servicios de BarrioGest con casos válidos y de error. Arranca el servidor con `go run .` y ejecuta las solicitudes en orden.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "url", "value": "http://localhost:8080" }
+  ],
+  "item": [
+    {
+      "name": "0. Servicios disponibles",
+      "request": { "method": "GET", "url": "{{url}}/" }
+    },
+    {
+      "name": "Unidades",
+      "item": [
+        {
+          "name": "1. Registrar Casa-10",
+          "request": {
+            "method": "POST", "url": "{{url}}/unidades",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"codigo\":\"Casa-10\",\"tipo\":\"Casa\",\"bloque\":\"A\"}" }
+          }
+        },
+        {
+          "name": "1b. Registrar Casa-12",
+          "request": {
+            "method": "POST", "url": "{{url}}/unidades",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"codigo\":\"Casa-12\",\"tipo\":\"Casa\",\"bloque\":\"A\"}" }
+          }
+        },
+        {
+          "name": "1c. Unidad repetida (409)",
+          "request": {
+            "method": "POST", "url": "{{url}}/unidades",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"codigo\":\"Casa-10\",\"tipo\":\"Casa\",\"bloque\":\"A\"}" }
+          }
+        },
+        {
+          "name": "1d. Tipo inválido (400)",
+          "request": {
+            "method": "POST", "url": "{{url}}/unidades",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"codigo\":\"Of-1\",\"tipo\":\"Oficina\",\"bloque\":\"C\"}" }
+          }
+        },
+        {
+          "name": "2. Listar unidades",
+          "request": { "method": "GET", "url": "{{url}}/unidades" }
+        }
+      ]
+    },
+    {
+      "name": "Residentes",
+      "item": [
+        {
+          "name": "3. Registrar a Ana (Casa-10)",
+          "request": {
+            "method": "POST", "url": "{{url}}/residentes",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"nombre\":\"Ana Torres\",\"cedula\":\"1712345678\",\"email\":\"ana@mail.ec\",\"telefono\":\"0991234567\",\"codigoUnidad\":\"Casa-10\"}" }
+          }
+        },
+        {
+          "name": "3b. Registrar a Luis (Casa-12)",
+          "request": {
+            "method": "POST", "url": "{{url}}/residentes",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"nombre\":\"Luis Vera\",\"cedula\":\"1723456789\",\"email\":\"luis@mail.ec\",\"telefono\":\"0987654321\",\"codigoUnidad\":\"Casa-12\"}" }
+          }
+        },
+        {
+          "name": "3c. Unidad que no existe (404)",
+          "request": {
+            "method": "POST", "url": "{{url}}/residentes",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"nombre\":\"María Paz\",\"cedula\":\"1734567890\",\"email\":\"maria@mail.ec\",\"telefono\":\"0976543210\",\"codigoUnidad\":\"Casa-99\"}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Finanzas",
+      "item": [
+        {
+          "name": "4. Generar alícuotas de diciembre",
+          "request": {
+            "method": "POST", "url": "{{url}}/alicuotas",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"anio\":2026,\"mes\":12,\"monto\":50}" }
+          }
+        },
+        {
+          "name": "4b. Cobrar diciembre otra vez (409)",
+          "request": {
+            "method": "POST", "url": "{{url}}/alicuotas",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"anio\":2026,\"mes\":12,\"monto\":50}" }
+          }
+        },
+        {
+          "name": "5. Ana reporta su pago",
+          "request": {
+            "method": "POST", "url": "{{url}}/pagos",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"cedula\":\"1712345678\",\"codigoUnidad\":\"Casa-10\",\"monto\":50,\"referencia\":\"TRF-8841\",\"comprobante\":\"ana-dic.pdf\"}" }
+          }
+        },
+        {
+          "name": "6. Aprobar P-001",
+          "request": { "method": "PUT", "url": "{{url}}/pagos/P-001/aprobar" }
+        },
+        {
+          "name": "6b. Aprobar P-001 otra vez (409)",
+          "request": { "method": "PUT", "url": "{{url}}/pagos/P-001/aprobar" }
+        },
+        {
+          "name": "7. Estado de cuenta Casa-10 (al día)",
+          "request": { "method": "GET", "url": "{{url}}/unidades/Casa-10/estado-cuenta" }
+        },
+        {
+          "name": "7b. Estado de cuenta Casa-12 (en mora)",
+          "request": { "method": "GET", "url": "{{url}}/unidades/Casa-12/estado-cuenta" }
+        }
+      ]
+    },
+    {
+      "name": "Reservas",
+      "item": [
+        {
+          "name": "8. Crear el salón comunal",
+          "request": {
+            "method": "POST", "url": "{{url}}/areas",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"nombre\":\"Salón comunal\",\"horaInicio\":\"08:00\",\"horaFin\":\"22:00\"}" }
+          }
+        },
+        {
+          "name": "9. Ana reserva el salón",
+          "request": {
+            "method": "POST", "url": "{{url}}/reservas",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"cedula\":\"1712345678\",\"codigoUnidad\":\"Casa-10\",\"area\":\"Salón comunal\",\"fecha\":\"2026-12-20\",\"horaInicio\":\"10:00\",\"horaFin\":\"12:00\"}" }
+          }
+        },
+        {
+          "name": "9b. Horario que se cruza (409)",
+          "request": {
+            "method": "POST", "url": "{{url}}/reservas",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"cedula\":\"1712345678\",\"codigoUnidad\":\"Casa-10\",\"area\":\"Salón comunal\",\"fecha\":\"2026-12-20\",\"horaInicio\":\"11:00\",\"horaFin\":\"13:00\"}" }
+          }
+        },
+        {
+          "name": "9c. Luis está en mora (409)",
+          "request": {
+            "method": "POST", "url": "{{url}}/reservas",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"cedula\":\"1723456789\",\"codigoUnidad\":\"Casa-12\",\"area\":\"Salón comunal\",\"fecha\":\"2026-12-20\",\"horaInicio\":\"16:00\",\"horaFin\":\"17:00\"}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Votaciones",
+      "item": [
+        {
+          "name": "10. Crear encuesta",
+          "request": {
+            "method": "POST", "url": "{{url}}/encuestas",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"titulo\":\"¿Pintar la fachada en enero?\",\"opciones\":[\"Sí\",\"No\"],\"fechaCierre\":\"2026-12-31\"}" }
+          }
+        },
+        {
+          "name": "11. Casa-10 vota Sí",
+          "request": {
+            "method": "POST", "url": "{{url}}/encuestas/E-001/votos",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"codigoUnidad\":\"Casa-10\",\"opcion\":\"Sí\"}" }
+          }
+        },
+        {
+          "name": "11b. Casa-12 vota No",
+          "request": {
+            "method": "POST", "url": "{{url}}/encuestas/E-001/votos",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"codigoUnidad\":\"Casa-12\",\"opcion\":\"No\"}" }
+          }
+        },
+        {
+          "name": "11c. Casa-10 vota otra vez (409)",
+          "request": {
+            "method": "POST", "url": "{{url}}/encuestas/E-001/votos",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"codigoUnidad\":\"Casa-10\",\"opcion\":\"No\"}" }
+          }
+        },
+        {
+          "name": "12. Resultados",
+          "request": { "method": "GET", "url": "{{url}}/encuestas/E-001/resultados" }
+        }
+      ]
+    }
+  ]
+}

@@ -147,7 +147,7 @@ func (d *Directorio) CrearResidente(nombre string, cedula string, email string, 
 }
 
 // AsignarAUnidad vincula un residente a una unidad.
-// Quien llama debe comprobar antes que la unidad exista (ver main.go): así este paquete
+// Quien llama debe comprobar antes que la unidad exista (lo hacen demo.go y el servidor): así este paquete
 // no depende del paquete unidades.
 func (d *Directorio) AsignarAUnidad(cedula string, codigoUnidad string) error {
 	r, err := d.ObtenerPerfil(cedula)

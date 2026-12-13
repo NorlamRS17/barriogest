@@ -1,0 +1,22 @@
+# Corre las pruebas con el detector de carreras en cada push.
+# En Windows, go test -race necesita un compilador de C (gcc); aquí se usa Linux, que ya lo trae.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Compilar
+        run: go build ./...
+      - name: Revisar el código
+        run: go vet ./...
+      - name: Pruebas con detector de carreras
+        run: go test -race -count=1 -v ./...

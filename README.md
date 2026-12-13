@@ -1,7 +1,30 @@
 # BarrioGest
 
 Sistema de gestión para **conjuntos residenciales, condominios, urbanizaciones cerradas y barrios**.  
-Centraliza administración, finanzas (alícuotas), reservas de áreas comunes y control de visitas en garita.
+Centraliza administración, finanzas (alícuotas), reservas de áreas comunes y control de visitas en garita.  
+Esta versión lo expone como **aplicación web**: servicios que reciben y responden **JSON**.
+
+| | |
+|---|---|
+| **Autor** | Marlon Ivan Pacheco Granizo |
+| **Asignatura** | Programación Orientada a Objetos (Go) |
+| **Universidad** | Universidad Internacional del Ecuador (UIDE) |
+| **Entrega** | Generación de Servicios Web del Sistema |
+| **Fecha** | 13 de diciembre de 2026 |
+
+---
+
+## Inicio rápido
+
+```bash
+go run .                         # servidor en http://localhost:8080
+bash pruebas/demo_servicios.sh   # (otra terminal, Git Bash) recorre todos los servicios
+go run ./cmd/carga               # (otra terminal) 200 solicitudes simultáneas
+go test ./...                    # pruebas unitarias, de servicios, de aceptación y de concurrencia
+go run . -demo                   # recorrido por consola del avance anterior
+```
+
+Para probar los servicios desde Postman, importa `pruebas/BarrioGest.postman_collection.json` y ejecuta las solicitudes en orden.
 
 ---
 
@@ -80,22 +103,188 @@ SRI, pasarela y hardware están **fuera** de alcance.
 
 ---
 
+## Servicios web
+
+El servidor (`go run .`) escucha en `http://localhost:8080`. Todos los cuerpos y respuestas son JSON.
+Los errores responden siempre `{"error": "mensaje"}` con el código HTTP que corresponde.
+
+| # | Servicio | Qué hace | Respuesta correcta | Errores posibles |
+|---|---|---|---|---|
+| 1 | `POST /unidades` | Registra una casa o departamento | 201 | 400 tipo inválido · 409 código repetido |
+| 2 | `GET /unidades` | Lista las unidades ordenadas por código | 200 | — |
+| 3 | `POST /residentes` | Registra un residente y lo asigna a su unidad | 201 | 400 cédula inválida · 404 unidad inexistente · 409 cédula repetida |
+| 4 | `POST /alicuotas` | Cobra un mes a todas las unidades del padrón | 201 | 400 mes o monto inválido · 409 mes ya cobrado |
+| 5 | `POST /pagos` | El residente reporta un pago (queda *Pendiente*) | 201 | 400 monto inválido o unidad ajena · 404 residente inexistente |
+| 6 | `PUT /pagos/{id}/aprobar` | El administrador aprueba el pago | 200 | 404 pago inexistente · 409 ya revisado |
+| 7 | `GET /unidades/{codigo}/estado-cuenta` | Saldo de la unidad y si está en mora | 200 | 404 unidad inexistente o sin alícuotas |
+| 8 | `POST /areas` | Crea un área común con su horario | 201 | 400 horario inválido · 409 área repetida |
+| 9 | `POST /reservas` | Reserva un área | 201 | 400 fuera de horario · 404 área o residente inexistente · 409 choque de horario o unidad en mora |
+| 10 | `POST /encuestas` | Crea una encuesta | 201 | 400 menos de dos opciones |
+| 11 | `POST /encuestas/{id}/votos` | Registra un voto (uno por unidad) | 201 | 400 opción inválida · 404 encuesta inexistente · 409 ya votó o cerrada |
+| 12 | `GET /encuestas/{id}/resultados` | Conteo de votos por opción | 200 | 404 encuesta inexistente |
+
+`GET /` devuelve la lista de servicios.
+
+### Por qué estos servicios
+
+Cubren el recorrido completo del objetivo del sistema, en el orden en que ocurre en un conjunto real:
+**registrar casas y residentes → cobrar la alícuota → reportar y aprobar pagos → consultar quién debe →
+reservar áreas (solo quien está al día) → votar en asamblea.**
+Son las funcionalidades de los tres objetivos específicos (finanzas, reservas, comunidad) y las que más
+reglas de negocio combinan: la reserva, por ejemplo, consulta a la vez el directorio, el padrón y el libro.
+Accesos, paquetería, incidencias y comunicados siguen funcionando en el código (`go run . -demo`),
+pero no se expusieron todavía para mantener la entrega acotada.
+
+### Ejemplo
+
+```http
+POST /pagos
+{"cedula":"1712345678","codigoUnidad":"Casa-10","monto":50,"referencia":"TRF-8841","comprobante":"ana-dic.pdf"}
+
+201 Created
+{"id":"P-001","codigoUnidad":"Casa-10","monto":50,"estado":"Pendiente"}
+```
+
+```http
+POST /reservas
+{"cedula":"1723456789","codigoUnidad":"Casa-12","area":"Salón comunal","fecha":"2026-12-20","horaInicio":"16:00","horaFin":"17:00"}
+
+409 Conflict
+{"error":"Casa-12: la unidad está en mora y no puede reservar"}
+```
+
+---
+
+## Diagrama de clases
+
+```mermaid
+classDiagram
+    direction LR
+
+    class Servidor {
+        -mu sync.RWMutex
+        +New() *Servidor
+        +Rutas() http.Handler
+    }
+    class Padron {
+        -unidades map[string]*Unidad
+        +CrearUnidad(codigo, tipo, bloque) error
+        +ObtenerUnidad(codigo) (*Unidad, error)
+        +Codigos() []string
+    }
+    class Unidad {
+        -codigo string
+        -tipo string
+        -bloque string
+        +SetTipo(tipo) error
+        +SetBloque(bloque) error
+    }
+    class Directorio {
+        -residentes map[string]*Residente
+        +CrearResidente(...) error
+        +AsignarAUnidad(cedula, codigo) error
+        +ObtenerPerfil(cedula) (*Residente, error)
+    }
+    class Residente {
+        -cedula string
+        -codigoUnidad string
+        -contrasena string
+        +SetEmail(email) error
+        +CambiarContrasena(actual, nueva) error
+    }
+    class Libro {
+        -alicuotas []Alicuota
+        -pagos map[string]*Pago
+        +GenerarAlicuotasMensuales(...) error
+        +ReportarPago(...) (string, error)
+        +AprobarPago(id) error
+        +Saldo(codigo) (float64, error)
+        +EstaEnMora(codigo) bool
+    }
+    class Alicuota {
+        -codigoUnidad string
+        -mes int
+        -monto float64
+    }
+    class Pago {
+        -estado string
+        +Aprobar() error
+        +Rechazar(motivo) error
+    }
+    class Agenda {
+        -areas map[string]*Area
+        -reservas []*Reserva
+        -mora ConsultorMora
+        +CrearArea(...) error
+        +Reservar(...) (string, error)
+    }
+    class Area {
+        -horaInicio string
+        -horaFin string
+        +SetHorario(inicio, fin) error
+    }
+    class Reserva {
+        -estado string
+    }
+    class ConsultorMora {
+        <<interface>>
+        +EstaEnMora(codigoUnidad) bool
+    }
+    class Asamblea {
+        -encuestas map[string]*Encuesta
+        +CrearEncuesta(...) (string, error)
+        +Votar(id, codigoUnidad, opcion) error
+        +Resultados(id) ([]ResultadoOpcion, error)
+    }
+    class Encuesta {
+        -opciones []string
+        -votos map[string]string
+    }
+
+    Servidor --> Padron
+    Servidor --> Directorio
+    Servidor --> Libro
+    Servidor --> Agenda
+    Servidor --> Asamblea
+    Padron "1" *-- "*" Unidad
+    Directorio "1" *-- "*" Residente
+    Libro "1" *-- "*" Alicuota
+    Libro "1" *-- "*" Pago
+    Agenda "1" *-- "*" Area
+    Agenda "1" *-- "*" Reserva
+    Asamblea "1" *-- "*" Encuesta
+    Agenda --> ConsultorMora : consulta la mora
+    Libro ..|> ConsultorMora : implementa
+```
+
+La segunda interfaz, `Notificable` (`demo.go`), la implementan `Comunicado`, `Paquete` y `Visita`,
+y se usa en el recorrido por consola.
+
+---
+
 ## Árbol del repositorio
 
 ```text
 barriogest/                      ← módulo de Go (un solo go.mod)
 ├── go.mod
 ├── README.md
-├── main.go                      ← package main: conecta los módulos y ejecuta la demostración
-├── unidades/unidades.go
-├── residentes/residentes.go
-├── finanzas/finanzas.go
-├── reservas/reservas.go
-├── accesos/accesos.go
-├── paqueteria/paqueteria.go
-├── incidencias/incidencias.go
-├── comunicados/comunicados.go
-└── votaciones/votaciones.go
+├── main.go                      ← arranca el servidor web (o la demo con -demo)
+├── demo.go                      ← recorrido por consola de los nueve módulos
+├── servidor/                    ← capa web: rutas, JSON, códigos HTTP y mutex
+│   ├── servidor.go
+│   ├── handlers.go
+│   └── servidor_test.go         ← pruebas de servicios, aceptación y concurrencia
+├── cmd/carga/main.go            ← cliente que envía cientos de solicitudes simultáneas
+├── pruebas/
+│   ├── demo_servicios.sh                  ← recorre los 12 servicios con curl
+│   └── BarrioGest.postman_collection.json ← el mismo recorrido para importar en Postman
+├── unidades/        (unidades.go, unidades_test.go)
+├── residentes/      (residentes.go)
+├── finanzas/        (finanzas.go, finanzas_test.go)
+├── reservas/        (reservas.go, reservas_test.go)
+├── votaciones/      (votaciones.go, votaciones_test.go)
+├── accesos/  paqueteria/  incidencias/  comunicados/
+└── .github/workflows/pruebas.yml ← go test -race en cada push
 ```
 
 ---
@@ -121,7 +310,7 @@ Interfaces:
 
 | Interfaz | Dónde | Implementaciones | Uso polimórfico |
 |---|---|---|---|
-| `Notificable` (`Notificar() string`) | `main.go` | `comunicados.Comunicado`, `paqueteria.Paquete`, `accesos.Visita` | `enviarAvisos([]Notificable)` recorre los tres tipos en un mismo slice |
+| `Notificable` (`Notificar() string`) | `demo.go` | `comunicados.Comunicado`, `paqueteria.Paquete`, `accesos.Visita` | `enviarAvisos([]Notificable)` recorre los tres tipos en un mismo slice |
 | `ConsultorMora` (`EstaEnMora(codigo string) bool`) | `reservas` | `*finanzas.Libro` | `Agenda.Reservar` bloquea a la unidad en mora sin conocer finanzas |
 
 ---
@@ -184,7 +373,7 @@ Los registros (`NewPadron`, `NewLibro`…) inicializan sus maps con `make`, porq
 
 Cuando un listado sale de un map, las claves se ordenan con `sort.Strings` para que la salida sea siempre igual.
 
-En `NewEncuesta` se guarda una **copia** de las opciones con `copy`: dos slices pueden compartir el mismo arreglo, y sin la copia, si quien llama modifica su slice, cambiaría la encuesta (se demuestra en `main.go`).
+En `NewEncuesta` se guarda una **copia** de las opciones con `copy`: dos slices pueden compartir el mismo arreglo, y sin la copia, si quien llama modifica su slice, cambiaría la encuesta (lo comprueba `TestOpcionesSeCopian`).
 
 ### 5. Encapsulación
 
@@ -205,7 +394,7 @@ En `NewEncuesta` se guarda una **copia** de las opciones con `copy`: dos slices 
 return "", fmt.Errorf("%s: %w", codigoUnidad, ErrUnidadEnMora)
 ```
 
-- En `main.go` ningún error se descarta: todos pasan por `revisar(...)`, y en los casos importantes se decide qué hacer con `errors.Is`:
+- En `demo.go` ningún error se descarta: todos pasan por `revisar(...)`, y en los casos importantes se decide qué hacer con `errors.Is`:
 
 ```go
 if errors.Is(err, reservas.ErrUnidadEnMora) {
@@ -217,8 +406,8 @@ if errors.Is(err, reservas.ErrUnidadEnMora) {
 
 ### 7. Interfaces
 
-- **`Notificable`**: comunicados, paquetes y visitas generan avisos distintos, pero el que los envía no necesita saber de qué tipo es cada uno. Se definió en `main.go`, que es quien la usa, y cada tipo la cumple solo con tener `Notificar() string`. Si mañana se envían por correo, solo cambia `enviarAvisos`.
-- **`ConsultorMora`**: la regla "no reserva quien está en mora" necesita datos de finanzas. En lugar de que `reservas` importe `finanzas`, pide una interfaz con el único método que necesita. En `main.go` se le pasa el `*finanzas.Libro`:
+- **`Notificable`**: comunicados, paquetes y visitas generan avisos distintos, pero el que los envía no necesita saber de qué tipo es cada uno. Se definió en `demo.go`, que es quien la usa, y cada tipo la cumple solo con tener `Notificar() string`. Si mañana se envían por correo, solo cambia `enviarAvisos`.
+- **`ConsultorMora`**: la regla "no reserva quien está en mora" necesita datos de finanzas. En lugar de que `reservas` importe `finanzas`, pide una interfaz con el único método que necesita. Al crear la agenda (en `demo.go` y en `servidor.New`) se le pasa el `*finanzas.Libro`:
 
 ```go
 agenda := reservas.NewAgenda(libro) // *finanzas.Libro cumple reservas.ConsultorMora
@@ -226,11 +415,12 @@ agenda := reservas.NewAgenda(libro) // *finanzas.Libro cumple reservas.Consultor
 
 ### 8. Los paquetes no se importan entre sí
 
-Cada paquete solo usa la biblioteca estándar (`errors`, `fmt`, `strings`, `sort`, `time`). **No hay paquetes de terceros.**
-Cuando un módulo necesita datos de otro, `main.go` los conecta:
+Cada paquete solo usa la biblioteca estándar (`errors`, `fmt`, `strings`, `sort`, `time`; y en la capa web `net/http`, `encoding/json` y `sync`). **No hay paquetes de terceros.**
+Los módulos de negocio no se importan entre sí; solo `servidor` (y `main`) importa varios de ellos.
+Cuando un módulo necesita datos de otro, quien los conecta es `demo.go` (consola) o el paquete `servidor` (web):
 
 - `GenerarAlicuotasMensuales` recibe los códigos con `padron.Codigos()`.
-- `asignar(...)` en `main.go` comprueba en el padrón que la unidad exista antes de llamar a `AsignarAUnidad`.
+- `asignar(...)` en `demo.go` y `crearResidente` en el servidor comprueban en el padrón que la unidad exista antes de llamar a `AsignarAUnidad`.
 - `reservas` consulta la mora a través de la interfaz `ConsultorMora`.
 
 ### 9. Cambios respecto al diseño inicial
@@ -245,6 +435,86 @@ Cuando un módulo necesita datos de otro, `main.go` los conecta:
 | `NotificarResidente` | `error` | `(string, error)` | devuelve el aviso generado |
 
 Se agregaron algunos métodos de apoyo: `Padron.Codigos`, `Libro.EstaEnMora`, `Agenda.ListarReservas`, `Garita.ObtenerVisita`, `Recepcion.ObtenerPaquete`, `Cartelera.Activos` y `Asamblea.ObtenerEncuesta`.
+Para la aplicación web se agregaron `Libro.ObtenerPago`, `Libro.Saldo` (el saldo como número) y `Asamblea.Resultados` (el conteo como datos y no como texto).
+
+### 10. La capa web es un paquete aparte (`servidor`)
+
+Los módulos de negocio **no saben que existe HTTP**: siguen devolviendo valores y errores.
+El paquete `servidor` solo traduce:
+
+1. lee el JSON de la solicitud (`encoding/json`, rechazando campos desconocidos);
+2. llama al método del módulo;
+3. convierte el resultado en JSON, o el error en un código HTTP.
+
+La traducción de errores usa `errors.Is`, gracias a que los módulos envuelven sus errores con `%w`:
+"no existe" → **404**, "choca con el estado actual" (duplicado, en mora, ya votó, choque de horario) → **409**,
+cualquier otro dato inválido → **400**.
+
+Las entidades tienen sus campos en minúscula, y `encoding/json` solo ve campos exportados. Por eso cada respuesta
+se arma con los getters y se copia a un struct de salida con etiquetas `json:"..."`. Así la API decide qué se muestra:
+la contraseña del residente nunca aparece en una respuesta (lo comprueba una prueba).
+
+### 11. Concurrencia: un `sync.RWMutex` en el servidor
+
+`net/http` atiende **cada solicitud en su propia goroutine**. Los registros guardan maps y slices que no son seguros
+para el acceso simultáneo: escribir en un map desde dos goroutines a la vez detiene el programa.
+Por eso el `Servidor` tiene un `sync.RWMutex`:
+
+- `Lock` (exclusivo) en los servicios que modifican: crear, pagar, aprobar, reservar, votar.
+- `RLock` (compartido) en las consultas: varios `GET` pueden ejecutarse a la vez.
+
+**Por qué un solo mutex y no uno por registro:** varias operaciones tocan más de un registro a la vez (una reserva consulta
+el directorio, el padrón y el libro). Con un mutex por registro habría que tomar varios en el mismo orden siempre,
+con riesgo de bloqueo mutuo. Un solo mutex es más simple y, para el tamaño de un conjunto residencial, suficiente.
+
+**Por qué revisar y guardar dentro del mismo `Lock`:** si "¿está libre el horario?" y "guardar la reserva" fueran
+pasos separados, dos solicitudes podrían ver el horario libre al mismo tiempo y quedar las dos reservadas.
+Dentro del mismo `Lock`, la segunda espera, ve la primera reserva y recibe 409.
+
+Se descartó usar canales: el estado es un conjunto de maps que muchas operaciones consultan y modifican;
+un mutex alrededor de ellos es la solución directa.
+
+---
+
+## Pruebas
+
+```bash
+go test ./...          # 22 pruebas (44 con subcasos), todas en verde
+go test -v ./servidor  # ver cada caso de los servicios
+go test -race ./...    # detector de carreras (en Windows necesita gcc; se ejecuta en GitHub Actions)
+```
+
+| Tipo | Archivo | Qué prueba |
+|---|---|---|
+| Unitarias | `unidades_test.go`, `finanzas_test.go`, `reservas_test.go`, `votaciones_test.go` | Reglas de cada módulo: duplicados, saldo solo con pagos aprobados, choques de horario, un voto por unidad, la copia de las opciones… |
+| Unitaria con interfaz | `reservas_test.go` | `moraFalsa` cumple `ConsultorMora`: reservas se prueba **sin** finanzas |
+| De servicios (`httptest`) | `servidor/servidor_test.go` | Cada servicio con casos válidos e inválidos y su código HTTP (201, 400, 404, 409) |
+| Aceptación | `servidor/servidor_test.go` | Pasos de un usuario (ver abajo) |
+| Concurrencia | `servidor/servidor_test.go`, `cmd/carga` | 200 altas simultáneas; 50 reservas simultáneas del mismo horario; 100 solicitudes reales por la red |
+
+### Escenarios de aceptación
+
+1. **Crear y consultar:** el administrador registra `Depto-4B` y luego la ve en `GET /unidades`.
+2. **Residente al día reserva:** Ana paga, el administrador aprueba, su estado de cuenta queda en $0 y reserva el salón (201).
+3. **Residente en mora no reserva:** Luis debe $50; al reservar recibe 409 con el mensaje de mora.
+
+### Errores encontrados y cómo se corrigieron
+
+| Problema | Cómo apareció | Corrección |
+|---|---|---|
+| `fatal error: concurrent map writes` | Se quitó el mutex en una copia del proyecto y se corrió `TestConcurrenciaCrearUnidades`: el programa se detuvo | `sync.RWMutex` en el `Servidor`, con `Lock` en toda operación que escribe |
+| Las tildes llegaban dañadas (`Sal�n`) | En el script de demo, `curl` en Windows recibía el JSON como argumento y lo convertía a otra codificación | El script envía el JSON por la entrada estándar (`--data-binary @-`) |
+| 85 de 300 solicitudes con "connection refused" | La primera versión del cliente de carga abría una conexión TCP nueva por solicitud; Windows rechazó las que no cabían en su cola | El cliente reutiliza conexiones (`http.Transport` con `MaxIdleConnsPerHost`) |
+| La segunda ejecución de la carga daba 300×409 | El prefijo de los códigos usaba segundos y se repetía | Prefijo con nanosegundos |
+| `go test -race` no corre en esta máquina | Windows necesita un compilador de C para el detector de carreras | Se ejecuta en GitHub Actions (`.github/workflows/pruebas.yml`) |
+
+### Limitaciones
+
+- **Los datos viven en memoria:** al detener el servidor se pierden. El siguiente paso sería una base de datos.
+- **Un solo mutex** serializa todas las escrituras. Es suficiente para un conjunto residencial, pero con mucha carga convendría separar el estado.
+- **No hay autenticación:** cualquiera puede llamar a `PUT /pagos/{id}/aprobar`. Los roles (administrador, residente, guardia) están en el diseño, pero no en la API.
+- **Una carrera no siempre se ve:** sin el mutex, la prueba de reservas simultáneas a veces pasa igual. Por eso hace falta `-race` además de las pruebas.
+- Accesos, paquetería, incidencias y comunicados aún no tienen servicios web.
 
 ---
 
@@ -253,7 +523,19 @@ Se agregaron algunos métodos de apoyo: `Padron.Codigos`, `Libro.EstaEnMora`, `A
 ```bash
 go build ./...
 go vet ./...
-go run .
+go run .                 # servidor web en http://localhost:8080
+go run . -addr :9090     # en otro puerto
+go run . -demo           # recorrido por consola de los nueve módulos (avance anterior)
 ```
 
-`go run .` ejecuta un recorrido de demostración de los nueve módulos: muestra cada operación con `[OK]` o `[ERROR]` (los errores son casos inválidos a propósito, para mostrar que el sistema los detecta) y termina enviando los avisos a través de la interfaz `Notificable`.
+Con el servidor encendido, en otra terminal:
+
+```bash
+bash pruebas/demo_servicios.sh     # recorre los 12 servicios, con casos válidos y de error
+go run ./cmd/carga                 # 200 solicitudes simultáneas
+go run ./cmd/carga -n 500          # o las que quieras
+```
+
+En Postman: **Import** → `pruebas/BarrioGest.postman_collection.json`. Las solicitudes están numeradas en el orden en que deben enviarse (de la 0 a la 12, con los casos de error marcados con su código).
+
+`go run . -demo` muestra cada operación de los nueve módulos con `[OK]` o `[ERROR]` (los errores son casos inválidos a propósito) y termina enviando los avisos a través de la interfaz `Notificable`.

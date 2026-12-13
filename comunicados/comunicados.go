@@ -71,7 +71,7 @@ func (c *Comunicado) SetCuerpo(cuerpo string) error {
 }
 
 // Notificar arma el aviso para el residente.
-// Con este método, Comunicado cumple la interfaz Notificable de main.go.
+// Con este método, Comunicado cumple la interfaz Notificable de demo.go.
 func (c Comunicado) Notificar() string {
 	return fmt.Sprintf("Comunicado [%s]: %s - %s", c.categoria, c.titulo, c.cuerpo)
 }

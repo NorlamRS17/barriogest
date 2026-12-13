@@ -60,7 +60,7 @@ func (p *Paquete) Entregar() error {
 }
 
 // Notificar arma el aviso para el residente.
-// Con este método, Paquete cumple la interfaz Notificable de main.go.
+// Con este método, Paquete cumple la interfaz Notificable de demo.go.
 func (p Paquete) Notificar() string {
 	if p.estado == EstadoEntregado {
 		return fmt.Sprintf("Paquetería: el paquete de %s para %s fue entregado.", p.remitente, p.codigoUnidad)

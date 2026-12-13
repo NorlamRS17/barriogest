@@ -155,19 +155,40 @@ func (a *Asamblea) CerrarEncuesta(idEncuesta string) error {
 	return nil
 }
 
-// ConsultarResultados devuelve el conteo de votos por opción, en el orden de las opciones.
-func (a *Asamblea) ConsultarResultados(idEncuesta string) (string, error) {
+// ResultadoOpcion es el conteo de una opción. Es una copia de solo lectura:
+// cambiarla no afecta a la encuesta, por eso sus campos pueden ser exportados.
+type ResultadoOpcion struct {
+	Opcion string
+	Votos  int
+}
+
+// Resultados devuelve el conteo de votos por opción, en el orden de las opciones.
+func (a *Asamblea) Resultados(idEncuesta string) ([]ResultadoOpcion, error) {
 	e, err := a.ObtenerEncuesta(idEncuesta)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	conteo := make(map[string]int)
 	for _, opcion := range e.votos {
 		conteo[opcion]++
 	}
-	partes := make([]string, 0, len(e.opciones))
+	resultados := make([]ResultadoOpcion, 0, len(e.opciones))
 	for _, o := range e.opciones { // se recorre el slice, no el map, para respetar el orden
-		partes = append(partes, fmt.Sprintf("%s: %d", o, conteo[o]))
+		resultados = append(resultados, ResultadoOpcion{Opcion: o, Votos: conteo[o]})
+	}
+	return resultados, nil
+}
+
+// ConsultarResultados devuelve el conteo de votos por opción como texto de una línea.
+func (a *Asamblea) ConsultarResultados(idEncuesta string) (string, error) {
+	resultados, err := a.Resultados(idEncuesta)
+	if err != nil {
+		return "", err
+	}
+	e := a.encuestas[idEncuesta]
+	partes := make([]string, 0, len(resultados))
+	for _, r := range resultados {
+		partes = append(partes, fmt.Sprintf("%s: %d", r.Opcion, r.Votos))
 	}
 	return fmt.Sprintf("%s (%d votos) → %s", e.titulo, len(e.votos), strings.Join(partes, ", ")), nil
 }

@@ -167,6 +167,11 @@ func (l *Libro) buscarPago(idPago string) (*Pago, error) {
 	return p, nil
 }
 
+// ObtenerPago busca un pago por id. Lo usa la API para responder con los datos del pago.
+func (l *Libro) ObtenerPago(idPago string) (*Pago, error) {
+	return l.buscarPago(idPago)
+}
+
 // AprobarPago marca un pago reportado como válido (administrador).
 func (l *Libro) AprobarPago(idPago string) error {
 	p, err := l.buscarPago(idPago)
@@ -207,6 +212,16 @@ func (l *Libro) saldo(codigoUnidad string) (deuda float64, tieneAlicuotas bool) 
 func (l *Libro) EstaEnMora(codigoUnidad string) bool {
 	deuda, _ := l.saldo(codigoUnidad)
 	return deuda > 0
+}
+
+// Saldo devuelve lo que debe una unidad como número, para que la API lo envíe en JSON.
+// Devuelve ErrSinMovimientos si a la unidad nunca se le cobró una alícuota.
+func (l *Libro) Saldo(codigoUnidad string) (float64, error) {
+	deuda, tiene := l.saldo(codigoUnidad)
+	if !tiene {
+		return 0, fmt.Errorf("%s: %w", codigoUnidad, ErrSinMovimientos)
+	}
+	return deuda, nil
 }
 
 // ConsultarEstadoCuenta devuelve el resumen de saldos de una unidad.
